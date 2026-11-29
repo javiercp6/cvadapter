@@ -1,16 +1,19 @@
 <script setup lang="ts">
 import { useCvState } from '~/data/useCvState'
+import type { AdapterCvResponse, CvMatchAnalysis } from '~/types/cv-match'
 
-const { formSettings, setUpCvSettings, isLoading: isCvLoading, saveAdaptedCv } = useCvState()
+const { formSettings, setUpCvSettings, saveAdaptedCv } = useCvState()
 
 const localePath = useLocalePath()
 const { t, locale } = useI18n()
-const { remaining, canAdapt, fetchUsage, limit, current } = usePlanUsage()
+const { canAdapt, fetchUsage, limit, current } = usePlanUsage()
 const showLimitModal = ref(false)
 
 const jobOffer = ref('')
 const isLoading = ref(false)
 const errorMessage = ref('')
+const matchAnalysis = ref<CvMatchAnalysis | null>(null)
+const matchReportSection = ref<HTMLElement | null>(null)
 
 definePageMeta({
   layout: 'app',
@@ -34,9 +37,14 @@ useHead({
   title: t('adapt-cv-title'),
 })
 
-const procesarCV = async () => {
+function reviewAdaptedCv() {
+  return navigateTo(localePath({ name: 'create', query: { mode: 'adapted' } }))
+}
+
+async function procesarCV() {
   errorMessage.value = ''
   showLimitModal.value = false
+  matchAnalysis.value = null
 
   if (!jobOffer.value.trim()) {
     errorMessage.value = t('error-empty-offer')
@@ -51,18 +59,23 @@ const procesarCV = async () => {
   isLoading.value = true
 
   try {
-    const response = await $fetch('/api/adapter-cv', {
+    const response = await $fetch<AdapterCvResponse>('/api/adapter-cv', {
       method: 'POST',
       body: {
         cv_json: { ...formSettings.value, profileImageDataUri: null },
         oferta_trabajo: jobOffer.value,
+        locale: locale.value,
       },
     })
 
     if (response && response.success) {
       saveAdaptedCv(response.resultado)
-      await fetchUsage() // refrescar contador tras adaptar exitosamente
-      navigateTo(localePath({ name: 'create', query: { mode: 'adapted' } }))
+      matchAnalysis.value = response.analisis
+      await fetchUsage()
+      await nextTick()
+      const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      matchReportSection.value?.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' })
+      matchReportSection.value?.focus({ preventScroll: true })
     }
     else {
       errorMessage.value = t('error-adapting-cv')
@@ -85,7 +98,6 @@ const procesarCV = async () => {
 
 <template>
   <div class="mx-auto max-w-5xl px-4 py-8 font-sans text-slate-800">
-
     <header class="text-center mb-8">
       <h1 class="text-2xl font-bold text-slate-900 tracking-tight mb-2">
         {{ t('adapt-cv-header') }}
@@ -95,15 +107,22 @@ const procesarCV = async () => {
       </p>
     </header>
 
-    <main class="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
+    <div
+      v-if="matchAnalysis"
+      ref="matchReportSection"
+      class="mb-6 scroll-mt-6 focus:outline-none"
+      tabindex="-1"
+    >
+      <CvMatchReport :analysis="matchAnalysis" @review="reviewAdaptedCv" />
+    </div>
 
+    <main class="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
       <div class="flex flex-col">
-        <CardCV :formSettings="formSettings" />
+        <CardCV :form-settings="formSettings" />
       </div>
 
       <div class="flex flex-col h-full">
         <div class="bg-white p-5 sm:p-6 rounded-xl shadow-sm border border-slate-200 flex flex-col h-full">
-
           <!-- Limit Reached Banner (se muestra si no puede adaptar o se activó el modal) -->
           <div v-if="!canAdapt || showLimitModal" class="mb-5 p-4 bg-red-50 border border-red-200 rounded-lg text-center">
             <p class="text-sm font-semibold text-red-800 mb-1">
@@ -114,7 +133,8 @@ const procesarCV = async () => {
             </p>
             <NuxtLink
               to="/pricing"
-              class="inline-flex items-center px-4 py-2 bg-violet-600 text-white text-sm font-medium rounded-lg hover:bg-violet-700 transition-colors shadow-sm">
+              class="inline-flex items-center px-4 py-2 bg-violet-600 text-white text-sm font-medium rounded-lg hover:bg-violet-700 transition-colors shadow-sm"
+            >
               {{ t('upgrade-cta') || 'View Plans' }}
             </NuxtLink>
           </div>
@@ -155,8 +175,8 @@ const procesarCV = async () => {
           >
             <span v-if="isLoading" class="flex items-center gap-2">
               <svg class="animate-spin h-4 w-4 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
-                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4" />
+                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
               </svg>
               {{ t('adapting') }}
             </span>

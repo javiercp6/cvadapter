@@ -1,0 +1,108 @@
+import {
+  type CvMatchAnalysis,
+  type CvMatchRequirement,
+  MATCH_IMPORTANCE,
+  MATCH_STATUSES,
+  type MatchImportance,
+  type MatchStatus,
+  type MatchVersion,
+} from '~/types/cv-match'
+
+const STATUS_POINTS: Record<MatchStatus, number> = {
+  met: 1,
+  partial: 0.5,
+  missing: 0,
+}
+
+const IMPORTANCE_WEIGHTS: Record<MatchImportance, number> = {
+  required: 2,
+  preferred: 1,
+}
+
+const MAX_REQUIREMENTS = 10
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function isMatchStatus(value: unknown): value is MatchStatus {
+  return typeof value === 'string' && MATCH_STATUSES.includes(value as MatchStatus)
+}
+
+function isMatchImportance(value: unknown): value is MatchImportance {
+  return typeof value === 'string' && MATCH_IMPORTANCE.includes(value as MatchImportance)
+}
+
+function cleanText(value: unknown, maxLength = 500): string | null {
+  if (typeof value !== 'string')
+    return null
+
+  const text = value.trim()
+  return text ? text.slice(0, maxLength) : null
+}
+
+function normalizeRequirement(value: unknown, index: number): CvMatchRequirement | null {
+  if (!isRecord(value))
+    return null
+
+  const name = cleanText(value.name, 120)
+  if (!name || !isMatchImportance(value.importance)
+    || !isMatchStatus(value.original_status) || !isMatchStatus(value.adapted_status)) {
+    return null
+  }
+
+  return {
+    id: `requirement-${index + 1}`,
+    name,
+    importance: value.importance,
+    originalStatus: value.original_status,
+    adaptedStatus: value.adapted_status,
+    originalEvidence: cleanText(value.original_evidence, 240),
+    adaptedEvidence: cleanText(value.adapted_evidence, 240),
+    suggestion: value.adapted_status === 'met' ? null : cleanText(value.suggestion, 240),
+  }
+}
+
+export function calculateMatchScore(
+  requirements: CvMatchRequirement[],
+  version: MatchVersion,
+): number | null {
+  if (!requirements.length)
+    return null
+
+  const statusKey = version === 'original' ? 'originalStatus' : 'adaptedStatus'
+  const { earned, possible } = requirements.reduce(
+    (totals, requirement) => {
+      const weight = IMPORTANCE_WEIGHTS[requirement.importance]
+      totals.earned += STATUS_POINTS[requirement[statusKey]] * weight
+      totals.possible += weight
+      return totals
+    },
+    { earned: 0, possible: 0 },
+  )
+
+  return possible ? Math.round((earned / possible) * 100) : null
+}
+
+export function buildCvMatchAnalysis(payload: unknown): CvMatchAnalysis {
+  const rawRequirements = isRecord(payload) && Array.isArray(payload.requirements)
+    ? payload.requirements
+    : []
+
+  const requirements = rawRequirements
+    .slice(0, MAX_REQUIREMENTS)
+    .map(normalizeRequirement)
+    .filter((requirement): requirement is CvMatchRequirement => requirement !== null)
+
+  const initialScore = calculateMatchScore(requirements, 'original')
+  const adaptedScore = calculateMatchScore(requirements, 'adapted')
+
+  return {
+    initialScore,
+    adaptedScore,
+    improvement: initialScore === null || adaptedScore === null
+      ? null
+      : adaptedScore - initialScore,
+    requirements,
+  }
+}
