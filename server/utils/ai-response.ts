@@ -16,7 +16,30 @@ function extractContent(aiResponse: unknown): unknown {
   if (!isRecord(firstChoice) || !isRecord(firstChoice.message))
     return null
 
-  return firstChoice.message.content ?? firstChoice.message.reasoning_content ?? null
+  return firstChoice.message.content ?? null
+}
+
+export function diagnoseAiResponse(aiResponse: unknown, maxTokens: number) {
+  if (!isRecord(aiResponse))
+    return { completionTokens: null, finishReason: null, truncated: false }
+
+  const firstChoice = Array.isArray(aiResponse.choices) ? aiResponse.choices[0] : null
+  const finishReason = isRecord(firstChoice) && typeof firstChoice.finish_reason === 'string'
+    ? firstChoice.finish_reason
+    : null
+
+  const usage = isRecord(aiResponse.usage) ? aiResponse.usage : null
+  const completionTokens = usage && typeof usage.completion_tokens === 'number'
+    ? usage.completion_tokens
+    : usage && typeof usage.output_tokens === 'number'
+      ? usage.output_tokens
+      : null
+
+  return {
+    completionTokens,
+    finishReason,
+    truncated: finishReason === 'length' || (completionTokens !== null && completionTokens >= maxTokens),
+  }
 }
 
 export function parseAiJsonResponse(aiResponse: unknown): Record<string, unknown> {

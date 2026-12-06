@@ -7,6 +7,9 @@ const OUTPUT_LANGUAGES = {
   pt: 'Portuguese',
 } as const
 
+const MAX_TOKENS = 8000
+const MAX_ATTEMPTS = 2
+
 const responseSchema = {
   type: 'object',
   additionalProperties: false,
@@ -17,7 +20,7 @@ const responseSchema = {
     },
     requirements: {
       type: 'array',
-      maxItems: 10,
+      maxItems: 6,
       items: {
         type: 'object',
         additionalProperties: false,
@@ -118,12 +121,12 @@ REGLAS PARA ADAPTAR EL CV:
 5. Conserva el idioma del CV original.
 
 REGLAS PARA EL ANÁLISIS:
-1. Extrae entre 3 y 10 requisitos profesionales importantes. Si la oferta no contiene suficientes requisitos, devuelve los que puedas justificar; no inventes otros.
+1. Extrae entre 3 y 6 requisitos profesionales importantes, priorizando los más relevantes. Si la oferta no contiene suficientes requisitos, devuelve los que puedas justificar; no inventes otros.
 2. Clasifica importance como required solo cuando la oferta lo presente como imprescindible; en los demás casos usa preferred.
 3. Evalúa el CV original y el adaptado con LOS MISMOS criterios: met (evidencia clara), partial (evidencia relacionada o incompleta) o missing (sin evidencia).
 4. Una adaptación no puede crear una cualificación ausente. adapted_status solo puede mejorar cuando la información ya existía y ahora se expresa con mayor claridad.
-5. original_evidence y adapted_evidence deben ser citas textuales breves del CV correspondiente. Usa una cadena vacía si no hay evidencia. No inventes citas.
-6. Para requisitos partial o missing, suggestion debe ofrecer una acción breve y honesta. Nunca recomiendes inventar experiencia. Para requisitos met, usa una cadena vacía.
+5. original_evidence y adapted_evidence deben ser citas textuales de un máximo de 25 palabras del CV correspondiente. Usa una cadena vacía si no hay evidencia. No inventes citas.
+6. Para requisitos partial o missing, suggestion debe ofrecer una acción honesta de un máximo de 25 palabras. Nunca recomiendes inventar experiencia. Para requisitos met, usa una cadena vacía.
 7. Escribe name y suggestion en ${OUTPUT_LANGUAGES[locale]}. Las citas conservan el idioma original del CV.
 
 SALIDA:
@@ -143,17 +146,53 @@ Devuelve únicamente un objeto JSON conforme al esquema solicitado, con adapted_
   const MODEL_ID = '@cf/openai/gpt-oss-120b'
 
   try {
-    const aiResponse = await env.AI.run(MODEL_ID, {
-      messages,
-      max_tokens: 5000,
-      temperature: 0.1,
-      response_format: {
-        type: 'json_schema',
-        json_schema: responseSchema,
-      },
-    })
+    let payload: Record<string, unknown> | undefined
 
-    const payload = parseAiJsonResponse(aiResponse)
+    for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+      const aiResponse = await env.AI.run(MODEL_ID, {
+        messages,
+        max_tokens: MAX_TOKENS,
+        temperature: 0.1,
+        response_format: {
+          type: 'json_schema',
+          json_schema: responseSchema,
+        },
+      })
+
+      const { completionTokens, finishReason, truncated } = diagnoseAiResponse(aiResponse, MAX_TOKENS)
+
+      if (truncated) {
+        if (attempt < MAX_ATTEMPTS) {
+          console.warn('[adapter-cv] Respuesta de IA truncada; reintentando una vez', {
+            completionTokens,
+            finishReason,
+          })
+          continue
+        }
+
+        throw new Error('La IA no pudo completar la respuesta dentro del límite disponible')
+      }
+
+      try {
+        payload = parseAiJsonResponse(aiResponse)
+        break
+      }
+      catch (error) {
+        if (attempt < MAX_ATTEMPTS) {
+          console.warn('[adapter-cv] Respuesta de IA no válida; reintentando una vez')
+          continue
+        }
+
+        if (error instanceof SyntaxError)
+          throw new Error('La IA devolvió una respuesta JSON incompleta o no válida')
+
+        throw error
+      }
+    }
+
+    if (!payload)
+      throw new Error('La IA no devolvió una respuesta aprovechable')
+
     const adaptedCv = payload.adapted_cv
 
     if (typeof adaptedCv !== 'object' || adaptedCv === null || Array.isArray(adaptedCv))
