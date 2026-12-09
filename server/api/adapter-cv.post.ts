@@ -29,6 +29,10 @@ const responseSchema = {
           importance: { type: 'string', enum: ['required', 'preferred'] },
           original_status: { type: 'string', enum: ['met', 'partial', 'missing'] },
           adapted_status: { type: 'string', enum: ['met', 'partial', 'missing'] },
+          original_terminology: { type: 'string', enum: ['weak', 'adequate', 'strong'] },
+          adapted_terminology: { type: 'string', enum: ['weak', 'adequate', 'strong'] },
+          original_clarity: { type: 'string', enum: ['weak', 'adequate', 'strong'] },
+          adapted_clarity: { type: 'string', enum: ['weak', 'adequate', 'strong'] },
           original_evidence: { type: 'string' },
           adapted_evidence: { type: 'string' },
           suggestion: { type: 'string' },
@@ -38,6 +42,10 @@ const responseSchema = {
           'importance',
           'original_status',
           'adapted_status',
+          'original_terminology',
+          'adapted_terminology',
+          'original_clarity',
+          'adapted_clarity',
           'original_evidence',
           'adapted_evidence',
           'suggestion',
@@ -128,6 +136,9 @@ REGLAS PARA EL ANÁLISIS:
 5. original_evidence y adapted_evidence deben ser citas textuales de un máximo de 25 palabras del CV correspondiente. Usa una cadena vacía si no hay evidencia. No inventes citas.
 6. Para requisitos partial o missing, suggestion debe ofrecer una acción honesta de un máximo de 25 palabras. Nunca recomiendes inventar experiencia. Para requisitos met, usa una cadena vacía.
 7. Escribe name y suggestion en ${OUTPUT_LANGUAGES[locale]}. Las citas conservan el idioma original del CV.
+8. Evalúa original_terminology y adapted_terminology según la alineación del texto probado con la terminología de la oferta: weak (lenguaje indirecto o poco relacionado), adequate (relación clara pero terminología mejorable) o strong (terminología precisa y bien alineada). Solo puntúa términos respaldados por la evidencia; keyword stuffing no es una mejora.
+9. Evalúa original_clarity y adapted_clarity según la claridad y el énfasis de la evidencia: weak (difícil de localizar o entender), adequate (comprensible pero poco destacada) o strong (clara, concisa y bien destacada). No valores estilo por sí solo ni inventes mejoras.
+10. Aplica exactamente los mismos criterios al original y al adaptado; no presupongas que el adaptado es mejor. Si un requisito está missing o su evidencia está vacía, sus valores terminology y clarity deben ser weak.
 
 SALIDA:
 Devuelve únicamente un objeto JSON conforme al esquema solicitado, con adapted_cv y requirements. No devuelvas puntuaciones: serán calculadas por el servidor.`

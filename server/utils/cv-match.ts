@@ -2,8 +2,10 @@ import {
   type CvMatchAnalysis,
   type CvMatchRequirement,
   MATCH_IMPORTANCE,
+  MATCH_QUALITY_LEVELS,
   MATCH_STATUSES,
   type MatchImportance,
+  type MatchQuality,
   type MatchStatus,
   type MatchVersion,
 } from '~/types/cv-match'
@@ -14,12 +16,21 @@ const STATUS_POINTS: Record<MatchStatus, number> = {
   missing: 0,
 }
 
+const QUALITY_POINTS: Record<MatchQuality, number> = {
+  weak: 0,
+  adequate: 0.5,
+  strong: 1,
+}
+
 const IMPORTANCE_WEIGHTS: Record<MatchImportance, number> = {
   required: 2,
   preferred: 1,
 }
 
-const MAX_REQUIREMENTS = 10
+const COVERAGE_WEIGHT = 0.6
+const TERMINOLOGY_WEIGHT = 0.25
+const CLARITY_WEIGHT = 0.15
+const MAX_REQUIREMENTS = 6
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -31,6 +42,10 @@ function isMatchStatus(value: unknown): value is MatchStatus {
 
 function isMatchImportance(value: unknown): value is MatchImportance {
   return typeof value === 'string' && MATCH_IMPORTANCE.includes(value as MatchImportance)
+}
+
+function isMatchQuality(value: unknown): value is MatchQuality {
+  return typeof value === 'string' && MATCH_QUALITY_LEVELS.includes(value as MatchQuality)
 }
 
 function cleanText(value: unknown, maxLength = 500): string | null {
@@ -47,9 +62,14 @@ function normalizeRequirement(value: unknown, index: number): CvMatchRequirement
 
   const name = cleanText(value.name, 120)
   if (!name || !isMatchImportance(value.importance)
-    || !isMatchStatus(value.original_status) || !isMatchStatus(value.adapted_status)) {
+    || !isMatchStatus(value.original_status) || !isMatchStatus(value.adapted_status)
+    || !isMatchQuality(value.original_terminology) || !isMatchQuality(value.adapted_terminology)
+    || !isMatchQuality(value.original_clarity) || !isMatchQuality(value.adapted_clarity)) {
     return null
   }
+
+  const originalEvidence = cleanText(value.original_evidence, 240)
+  const adaptedEvidence = cleanText(value.adapted_evidence, 240)
 
   return {
     id: `requirement-${index + 1}`,
@@ -57,8 +77,12 @@ function normalizeRequirement(value: unknown, index: number): CvMatchRequirement
     importance: value.importance,
     originalStatus: value.original_status,
     adaptedStatus: value.adapted_status,
-    originalEvidence: cleanText(value.original_evidence, 240),
-    adaptedEvidence: cleanText(value.adapted_evidence, 240),
+    originalTerminology: value.original_status === 'missing' || !originalEvidence ? 'weak' : value.original_terminology,
+    adaptedTerminology: value.adapted_status === 'missing' || !adaptedEvidence ? 'weak' : value.adapted_terminology,
+    originalClarity: value.original_status === 'missing' || !originalEvidence ? 'weak' : value.original_clarity,
+    adaptedClarity: value.adapted_status === 'missing' || !adaptedEvidence ? 'weak' : value.adapted_clarity,
+    originalEvidence,
+    adaptedEvidence,
     suggestion: value.adapted_status === 'met' ? null : cleanText(value.suggestion, 240),
   }
 }
@@ -71,10 +95,21 @@ export function calculateMatchScore(
     return null
 
   const statusKey = version === 'original' ? 'originalStatus' : 'adaptedStatus'
+  const terminologyKey = version === 'original' ? 'originalTerminology' : 'adaptedTerminology'
+  const clarityKey = version === 'original' ? 'originalClarity' : 'adaptedClarity'
+  const evidenceKey = version === 'original' ? 'originalEvidence' : 'adaptedEvidence'
   const { earned, possible } = requirements.reduce(
     (totals, requirement) => {
       const weight = IMPORTANCE_WEIGHTS[requirement.importance]
-      totals.earned += STATUS_POINTS[requirement[statusKey]] * weight
+      const coverage = STATUS_POINTS[requirement[statusKey]]
+      const hasEvidence = coverage > 0 && Boolean(requirement[evidenceKey])
+      const terminology = hasEvidence ? QUALITY_POINTS[requirement[terminologyKey]] : 0
+      const clarity = hasEvidence ? QUALITY_POINTS[requirement[clarityKey]] : 0
+      const qualityFactor = COVERAGE_WEIGHT
+        + TERMINOLOGY_WEIGHT * terminology
+        + CLARITY_WEIGHT * clarity
+
+      totals.earned += coverage * qualityFactor * weight
       totals.possible += weight
       return totals
     },
