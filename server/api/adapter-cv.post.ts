@@ -133,7 +133,7 @@ REGLAS PARA EL ANÁLISIS:
 2. Clasifica importance como required solo cuando la oferta lo presente como imprescindible; en los demás casos usa preferred.
 3. Evalúa el CV original y el adaptado con LOS MISMOS criterios: met (evidencia clara), partial (evidencia relacionada o incompleta) o missing (sin evidencia).
 4. Una adaptación no puede crear una cualificación ausente. adapted_status solo puede mejorar cuando la información ya existía y ahora se expresa con mayor claridad.
-5. original_evidence y adapted_evidence deben ser citas textuales de un máximo de 25 palabras del CV correspondiente. Usa una cadena vacía si no hay evidencia. No inventes citas.
+5. original_evidence y adapted_evidence deben ser citas textuales de un máximo de 25 palabras del CV correspondiente. Cada cita debe ser una subcadena EXACTA del texto final, sin cambiar ni añadir puntuación. Extrae adapted_evidence del adapted_cv definitivo después de reescribirlo. Usa una cadena vacía si no hay evidencia. No inventes citas.
 6. Para requisitos partial o missing, suggestion debe ofrecer una acción honesta de un máximo de 25 palabras. Nunca recomiendes inventar experiencia. Para requisitos met, usa una cadena vacía.
 7. Escribe name y suggestion en ${OUTPUT_LANGUAGES[locale]}. Las citas conservan el idioma original del CV.
 8. Evalúa original_terminology y adapted_terminology según la alineación del texto probado con la terminología de la oferta: weak (lenguaje indirecto o poco relacionado), adequate (relación clara pero terminología mejorable) o strong (terminología precisa y bien alineada). Solo puntúa términos respaldados por la evidencia; keyword stuffing no es una mejora.
@@ -212,7 +212,7 @@ Devuelve únicamente un objeto JSON conforme al esquema solicitado, con adapted_
     return {
       success: true,
       resultado: adaptedCv as Cv,
-      analisis: buildCvMatchAnalysis(payload),
+      analisis: buildCvMatchAnalysis(payload, cv_json),
     }
   }
   catch (error: any) {

@@ -1,0 +1,47 @@
+- generic [ref=f1e3]:
+  - navigation [ref=f1e4]:
+    - generic [ref=f1e5]:
+      - link [ref=f1e7] [cursor=pointer]:
+        - /url: /es
+        - img "AdapterCV Logo" [ref=f1e8]
+      - generic [ref=f1e9]:
+        - link "Editor CV" [ref=f1e10] [cursor=pointer]:
+          - /url: /es/create
+        - link "Adaptador IA" [ref=f1e11] [cursor=pointer]:
+          - /url: /es/adapter
+      - generic [ref=f1e12]:
+        - generic [ref=f1e13]:
+          - generic [ref=f1e14]: "Choose a language:"
+          - combobox "Choose a language:" [ref=f1e15]:
+            - option "en"
+            - option "es" [selected]
+            - option "pt"
+        - button "I info.constfit@gmail.com" [ref=f1e17] [cursor=pointer]:
+          - generic [ref=f1e18]: I
+          - generic [ref=f1e19]: info.constfit@gmail.com
+  - main [ref=f1e22]:
+    - generic [ref=f1e23]:
+      - generic [ref=f1e24]:
+        - heading "Adaptador de CV con IA" [level=1] [ref=f1e25]
+        - paragraph [ref=f1e26]: Adapta tu experiencia a la oferta y descubre qué requisitos cubre tu CV.
+      - main [ref=f1e27]:
+        - generic [ref=f1e29]:
+          - generic [ref=f1e30]:
+            - link [ref=f1e31] [cursor=pointer]:
+              - /url: /es
+              - img "AdapterCV Logo" [ref=f1e32]
+            - link "Editar CV" [ref=f1e33] [cursor=pointer]:
+              - /url: /es/create
+          - generic [ref=f1e37]:
+            - generic [ref=f1e38]: 👤
+            - generic [ref=f1e40]:
+              - heading "Nombre Apellido/s" [level=3] [ref=f1e41]
+              - paragraph [ref=f1e42]: Puesto / Ocupación
+        - generic [ref=f1e44]:
+          - generic [ref=f1e45]:
+            - generic [ref=f1e46]:
+              - generic [ref=f1e47]: Texto de la Oferta
+              - generic [ref=f1e48]: 0 / 2
+            - paragraph [ref=f1e49]: Pega aquí la descripción completa del puesto
+            - textbox "Pega la descripción de la oferta de trabajo..." [ref=f1e50]
+          - button "Adaptar CV" [ref=f1e51] [cursor=pointer]

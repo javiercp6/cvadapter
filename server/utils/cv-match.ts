@@ -56,7 +56,26 @@ function cleanText(value: unknown, maxLength = 500): string | null {
   return text ? text.slice(0, maxLength) : null
 }
 
-function normalizeRequirement(value: unknown, index: number): CvMatchRequirement | null {
+function collectText(value: unknown): string[] {
+  if (typeof value === 'string')
+    return [value]
+  if (Array.isArray(value))
+    return value.flatMap(collectText)
+  if (isRecord(value))
+    return Object.values(value).flatMap(collectText)
+  return []
+}
+
+function hasSourceEvidence(evidence: string | null, sources: string[]): evidence is string {
+  return evidence !== null && sources.some(source => source.includes(evidence))
+}
+
+function normalizeRequirement(
+  value: unknown,
+  index: number,
+  originalSources: string[],
+  adaptedSources: string[],
+): CvMatchRequirement | null {
   if (!isRecord(value))
     return null
 
@@ -70,6 +89,8 @@ function normalizeRequirement(value: unknown, index: number): CvMatchRequirement
 
   const originalEvidence = cleanText(value.original_evidence, 240)
   const adaptedEvidence = cleanText(value.adapted_evidence, 240)
+  const hasOriginalEvidence = hasSourceEvidence(originalEvidence, originalSources)
+  const hasAdaptedEvidence = hasSourceEvidence(adaptedEvidence, adaptedSources)
 
   return {
     id: `requirement-${index + 1}`,
@@ -77,12 +98,12 @@ function normalizeRequirement(value: unknown, index: number): CvMatchRequirement
     importance: value.importance,
     originalStatus: value.original_status,
     adaptedStatus: value.adapted_status,
-    originalTerminology: value.original_status === 'missing' || !originalEvidence ? 'weak' : value.original_terminology,
-    adaptedTerminology: value.adapted_status === 'missing' || !adaptedEvidence ? 'weak' : value.adapted_terminology,
-    originalClarity: value.original_status === 'missing' || !originalEvidence ? 'weak' : value.original_clarity,
-    adaptedClarity: value.adapted_status === 'missing' || !adaptedEvidence ? 'weak' : value.adapted_clarity,
-    originalEvidence,
-    adaptedEvidence,
+    originalTerminology: value.original_status === 'missing' || !hasOriginalEvidence ? 'weak' : value.original_terminology,
+    adaptedTerminology: value.adapted_status === 'missing' || !hasAdaptedEvidence ? 'weak' : value.adapted_terminology,
+    originalClarity: value.original_status === 'missing' || !hasOriginalEvidence ? 'weak' : value.original_clarity,
+    adaptedClarity: value.adapted_status === 'missing' || !hasAdaptedEvidence ? 'weak' : value.adapted_clarity,
+    originalEvidence: hasOriginalEvidence ? originalEvidence : null,
+    adaptedEvidence: hasAdaptedEvidence ? adaptedEvidence : null,
     suggestion: value.adapted_status === 'met' ? null : cleanText(value.suggestion, 240),
   }
 }
@@ -119,14 +140,16 @@ export function calculateMatchScore(
   return possible ? Math.round((earned / possible) * 100) : null
 }
 
-export function buildCvMatchAnalysis(payload: unknown): CvMatchAnalysis {
+export function buildCvMatchAnalysis(payload: unknown, originalCv: unknown): CvMatchAnalysis {
   const rawRequirements = isRecord(payload) && Array.isArray(payload.requirements)
     ? payload.requirements
     : []
+  const originalSources = collectText(originalCv)
+  const adaptedSources = collectText(isRecord(payload) ? payload.adapted_cv : null)
 
   const requirements = rawRequirements
     .slice(0, MAX_REQUIREMENTS)
-    .map(normalizeRequirement)
+    .map((value, index) => normalizeRequirement(value, index, originalSources, adaptedSources))
     .filter((requirement): requirement is CvMatchRequirement => requirement !== null)
 
   const initialScore = calculateMatchScore(requirements, 'original')
